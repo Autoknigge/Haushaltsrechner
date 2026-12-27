@@ -36,7 +36,9 @@ private fun shareFile(ctx: Context, f: File, mime: String) {
         putExtra(Intent.EXTRA_STREAM, uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    ctx.startActivity(Intent.createChooser(i, "Teilen"))
+    val go = { ctx.startActivity(Intent.createChooser(i, "Teilen")) }
+    val act = ctx as? android.app.Activity
+    if (act != null) Inter.show(act) { go() } else go()
 }
 
 fun shareText(ctx: Context, name: String, mime: String, text: String) {

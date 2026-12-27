@@ -21,7 +21,10 @@ import com.google.android.gms.ads.AdSize
 import com.google.android.gms.ads.AdView
 import com.google.android.gms.ads.LoadAdError
 import com.google.android.gms.ads.MobileAds
+import com.google.android.gms.ads.FullScreenContentCallback
 import com.google.android.gms.ads.appopen.AppOpenAd
+import com.google.android.gms.ads.interstitial.InterstitialAd
+import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
 import com.google.android.ump.ConsentInformation
 import com.google.android.ump.ConsentRequestParameters
 import com.google.android.ump.UserMessagingPlatform
@@ -68,6 +71,7 @@ class AdsController(private val activity: Activity) {
         initialized = true
         MobileAds.initialize(activity) { }
         ready = true
+        Inter.preload(activity)
         if (!startAdHandled) {
             startAdHandled = true
             loadStartAd()
@@ -134,5 +138,42 @@ fun BannerBar(ads: AdsController) {
                 }
             )
         }
+    }
+}
+
+/** Zwischenanzeige: vorgeladen, höchstens alle 3 Minuten; ohne bereite Anzeige geht es sofort weiter. */
+object Inter {
+    private var ad: InterstitialAd? = null
+    private var loading = false
+    private var lastShown = 0L
+    private const val MIN_GAP_MS = 3 * 60_000L
+
+    fun preload(activity: Activity) {
+        if (ad != null || loading) return
+        if (!UserMessagingPlatform.getConsentInformation(activity).canRequestAds()) return
+        loading = true
+        InterstitialAd.load(
+            activity.applicationContext, BuildConfig.ADMOB_INTER_ID, AdRequest.Builder().build(),
+            object : InterstitialAdLoadCallback() {
+                override fun onAdLoaded(a: InterstitialAd) { ad = a; loading = false }
+                override fun onAdFailedToLoad(e: LoadAdError) { ad = null; loading = false }
+            }
+        )
+    }
+
+    fun show(activity: Activity, then: () -> Unit) {
+        val a = ad
+        if (a == null || activity.isFinishing || activity.isDestroyed || System.currentTimeMillis() - lastShown < MIN_GAP_MS) {
+            preload(activity); then(); return
+        }
+        ad = null
+        var done = false
+        fun next() { if (!done) { done = true; preload(activity); then() } }
+        a.fullScreenContentCallback = object : FullScreenContentCallback() {
+            override fun onAdDismissedFullScreenContent() = next()
+            override fun onAdFailedToShowFullScreenContent(e: com.google.android.gms.ads.AdError) = next()
+            override fun onAdShowedFullScreenContent() { lastShown = System.currentTimeMillis() }
+        }
+        a.show(activity)
     }
 }
