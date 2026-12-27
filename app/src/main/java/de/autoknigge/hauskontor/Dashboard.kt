@@ -154,6 +154,8 @@ fun DashboardScreen(vm: MainViewModel, ym: YearMonth, onMonth: (Int) -> Unit) {
             Hint("Ausgaben je Monat, einschließlich der fälligen Fixkosten. Der gewählte Monat ist hell.")
         }
         PartnerNote()
+        NativeAdCard()
+
         catDialog?.let { (lb, inc) -> CategoryYearDialog(vm, ym.year, lb, inc) { catDialog = null } }
     }
 }

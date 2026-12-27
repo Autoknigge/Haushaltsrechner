@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -176,4 +177,61 @@ object Inter {
         }
         a.show(activity)
     }
+}
+
+/** Native Anzeige als Karte (Dashboard). Bleibt unsichtbar ohne Einwilligung oder ohne Anzeige. */
+@Composable
+fun NativeAdCard() {
+    val activity = LocalContext.current as? Activity ?: return
+    var ad by remember { mutableStateOf<com.google.android.gms.ads.nativead.NativeAd?>(null) }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        var destroyed = false
+        if (UserMessagingPlatform.getConsentInformation(activity).canRequestAds()) {
+            com.google.android.gms.ads.AdLoader.Builder(activity, BuildConfig.ADMOB_NATIVE_ID)
+                .forNativeAd { n -> if (destroyed || activity.isDestroyed) n.destroy() else ad = n }
+                .build().loadAd(AdRequest.Builder().build())
+        }
+        onDispose { destroyed = true; ad?.destroy(); ad = null }
+    }
+    val n = ad ?: return
+    AndroidView(
+        modifier = Modifier.fillMaxWidth(),
+        factory = { ctx ->
+            val d = ctx.resources.displayMetrics.density
+            fun dp(v: Int) = (v * d).toInt()
+            val view = com.google.android.gms.ads.nativead.NativeAdView(ctx)
+            val col = android.widget.LinearLayout(ctx).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                setPadding(dp(12), dp(10), dp(12), dp(12))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(0xFF123A2E.toInt()); cornerRadius = dp(14).toFloat(); setStroke(dp(1), 0xFFE3B341.toInt())
+                }
+            }
+            col.addView(android.widget.TextView(ctx).apply {
+                text = "Anzeige"; textSize = 11f; setTextColor(0xFF1A1200.toInt()); setBackgroundColor(0xFFE3B341.toInt())
+                setPadding(dp(6), dp(1), dp(6), dp(1))
+            }, android.widget.LinearLayout.LayoutParams(-2, -2))
+            val head = android.widget.TextView(ctx).apply {
+                text = n.headline; textSize = 16f; setTextColor(0xFFE3B341.toInt()); typeface = android.graphics.Typeface.DEFAULT_BOLD
+            }
+            col.addView(head, android.widget.LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+            view.headlineView = head
+            val media = com.google.android.gms.ads.nativead.MediaView(ctx)
+            col.addView(media, android.widget.LinearLayout.LayoutParams(-1, dp(150)).apply { topMargin = dp(6) })
+            view.mediaView = media
+            n.body?.let {
+                val body = android.widget.TextView(ctx).apply { text = it; textSize = 13f; setTextColor(0xFFEAF2EE.toInt()) }
+                col.addView(body, android.widget.LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+                view.bodyView = body
+            }
+            n.callToAction?.let {
+                val cta = android.widget.Button(ctx).apply { text = it; isAllCaps = false; isClickable = false }
+                col.addView(cta, android.widget.LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+                view.callToActionView = cta
+            }
+            view.addView(col)
+            view.setNativeAd(n)
+            view
+        }
+    )
 }
